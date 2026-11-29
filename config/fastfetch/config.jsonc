@@ -4,8 +4,8 @@
     "type": "file",
     "source": "@HOME@/.config/fastfetch/logo.txt",
     "color": {
-      "1": "#ffb959",
-      "2": "#dec263"
+      "1": "#abd463",
+      "2": "#c0ca63"
     },
     "padding": {
       "right": 3,
@@ -14,13 +14,13 @@
   },
   "display": {
     "color": {
-      "keys": "#ffb959",
-      "title": "#dec2a2"
+      "keys": "#abd471",
+      "title": "#c0caac"
     },
     "percent": {
       "color": {
-        "green": "#bacd9f",
-        "yellow": "#ffb959",
+        "green": "#a0d0ca",
+        "yellow": "#abd471",
         "red": "#ffb4ab"
       }
     },
