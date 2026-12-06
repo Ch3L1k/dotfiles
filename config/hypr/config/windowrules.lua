@@ -196,3 +196,5 @@ hl.window_rule({ match = { class = "^(org\\.gnome\\.Nautilus)$" }, opacity = "1.
 
 -- Dedicated FL Studio window rules; keyboard bindings are unchanged.
 require("config.fl-studio-window")
+
+require("config.switch-frame-tap")

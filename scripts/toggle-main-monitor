@@ -75,11 +75,25 @@ def external_mode(refresh=None):
     return abs((float(match[1]) if match else 60) - refresh) <= 0.5
 
 
+def connected_drm_outputs():
+    """Return connected hardware outputs, including panels disabled in Hyprland."""
+    outputs = set()
+    for status in Path("/sys/class/drm").glob("card*-*/status"):
+        try:
+            if status.read_text().strip() == "connected":
+                outputs.add(status.parent.name.split("-", 1)[1])
+        except FileNotFoundError:
+            # The connector can disappear while enumerating it during unplug.
+            continue
+    return outputs
+
+
 def detect(monitors, snapshot=None, allow_missing_external=False):
     internal = next((m for m in monitors if m["name"].startswith(("eDP-", "LVDS-"))), None)
     if not internal:
         raise RuntimeError("Экран ноутбука не найден; переключение отменено.")
-    candidates = [m for m in monitors if m["name"] not in (internal["name"], "FALLBACK")]
+    connected = connected_drm_outputs()
+    candidates = [m for m in monitors if m["name"] in connected and m["name"] != internal["name"]]
     if not candidates:
         if allow_missing_external and snapshot:
             return {"name": snapshot["external"]}, internal
@@ -199,6 +213,7 @@ def capture(external, internal):
         "workspaces": [
             {"id": w["id"], "name": w["name"], "monitor": w["monitor"]}
             for w in numbered_workspaces()
+            if w["monitor"] in (external["name"], internal["name"])
         ],
         "focused_workspace": query("activeworkspace")["name"],
     }
@@ -230,11 +245,12 @@ def apply(target, snapshot, external_hz=60):
     finally:
         if not (runtime / "battery-eco/desktop.json").exists():
             evaluate("hl.config(" + lua(visuals) + ")")
+    managed = {external_name, internal_name}
+    expected = {internal_name} if only_laptop else ({external_name} if target == "external" else managed)
     deadline = time.monotonic() + 6
     while time.monotonic() < deadline:
         enabled = [m for m in query("monitors") if not m.get("disabled")]
-        active = {m["name"] for m in enabled}
-        expected = {internal_name} if only_laptop else ({external_name} if target == "external" else {internal_name, external_name})
+        active = {m["name"] for m in enabled if m["name"] in managed}
         refresh_ok = target != "external" or any(
             m["name"] == external_name and abs(m["refreshRate"] - external_hz) <= 0.6
             for m in enabled)
@@ -244,11 +260,14 @@ def apply(target, snapshot, external_hz=60):
     else:
         raise RuntimeError("Hyprland не применил режим мониторов.")
 
-    previous = {w["name"]: w["monitor"] for w in snapshot["workspaces"]}
+    saved_outputs = {snapshot["external"], snapshot["internal"]}
+    previous = {w["name"]: w["monitor"] for w in snapshot["workspaces"] if w["monitor"] in saved_outputs}
     moves = []
     for workspace in numbered_workspaces():
         name = workspace["name"]
         old_monitor = previous.get(name)
+        if workspace["monitor"] not in managed and old_monitor is None:
+            continue
         if only_laptop:
             destination = internal_name
         elif target == "external":
@@ -332,7 +351,9 @@ def main():
         if args.recover_external:
             if not external_mode():
                 return
-            if any(m["name"] != "FALLBACK" and not m["name"].startswith(("eDP-", "LVDS-")) and not m.get("disabled") for m in query("monitors")):
+            connected = connected_drm_outputs()
+            if any(m["name"] in connected and not m["name"].startswith(("eDP-", "LVDS-"))
+                   and not m.get("disabled") for m in query("monitors")):
                 return
             target = "laptop"
         elif args.external_60 or args.external_120:
