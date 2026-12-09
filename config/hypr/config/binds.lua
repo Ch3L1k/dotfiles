@@ -124,3 +124,6 @@ hl.config({ binds = { scroll_event_delay = 0 } })
 
 -- Physical S keeps this shortcut available in every configured layout.
 bind(mainMod .. " + SHIFT + code:39", hl.dsp.exec_cmd(performance .. "scripts"), "Скрипты системы")
+
+app("SUPER + code:40", "gtk-launch local.disk-space", "Хранилище — свободное место")
+hl.window_rule({ match = { initial_class = [[^local\.disk-space$]] }, float = false })
