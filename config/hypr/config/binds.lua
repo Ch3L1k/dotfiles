@@ -83,7 +83,7 @@ bind(mainMod .. " + SHIFT + code:74", hl.dsp.exec_cmd(performance .. "ultra-togg
     "Ультрапроизводительность / вернуть Noctalia")
 bind(mainMod .. " + SHIFT + F9", hl.dsp.exec_cmd(performance .. "toggle"),
     "Режим производительности / вернуть Noctalia")
-bind(mainMod .. " + Z",
+bind(mainMod .. " + code:52",
     hl.dsp.exec_cmd(os.getenv("HOME") .. "/.local/bin/obs-camera-blur toggle"),
     "Вебкамера: сильное размытие / обычное изображение")
 app(mainMod .. " + S", "@HOME@/.local/bin/steam", "Steam")
