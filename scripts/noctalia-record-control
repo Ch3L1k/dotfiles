@@ -7,13 +7,16 @@ PREF=HOME/'.config/noctalia-record-controls.json'
 STATE=HOME/'.local/state/noctalia-record-controls/state.json'
 UNIT='noctalia-record-start.service'
 PLUGIN='noctalia/screen_recorder:service'
+RECORDER_CONFIG='plugin_settings."noctalia/screen_recorder"'
 FOLDER=HOME/'Videos/Recordings'
 DEFAULT={'source':'portal','quality':21,'fps':60,'resolution':'original','audio':'default_output','delay':3,'cursor':True}
 ALLOWED={'source':('portal','region','focused'),'quality':(28,21,16),'fps':(30,60,120),'resolution':('original','1920x1080','1280x720'),'audio':('none','default_output','default_input','both'),'delay':(0,3,5),'cursor':(True,False)}
 
 def call(*args,check=True):
-    result=subprocess.run(args,check=check,capture_output=True,text=True,timeout=12)
-    if check and result.stdout.strip().startswith('error:'):raise RuntimeError(result.stdout.strip())
+    result=subprocess.run(args,capture_output=True,text=True,timeout=12)
+    if check and (result.returncode or result.stdout.strip().startswith('error:')):
+        detail=result.stderr.strip() or result.stdout.strip()
+        raise RuntimeError(detail or f'{args[0]} завершился с кодом {result.returncode}')
     return result
 
 def atomic(path,value):
@@ -57,8 +60,7 @@ def inline(value):
     return str(value)
 
 def configure(prefs):
-    settings=tomllib.loads(call('noctalia','msg','config-get','plugin_settings').stdout)
-    before=settings.get('noctalia/screen_recorder',{})
+    before=tomllib.loads(call('noctalia','msg','config-get',RECORDER_CONFIG).stdout)
     recorder=before.copy()
     recorder.update({'video_source':prefs['source'],'frame_rate':prefs['fps'],'frame_rate_mode':'cfr',
         'video_codec':'h264','video_encoder':'gpu','video_bitrate_mode':'qp','video_qp':prefs['quality'],
@@ -67,7 +69,7 @@ def configure(prefs):
         'color_range':'limited','replay_enabled':False})
     FOLDER.mkdir(parents=True,exist_ok=True)
     if recorder!=before:
-        call('noctalia','msg','config-set','plugin_settings.noctalia/screen_recorder',inline(recorder))
+        call('noctalia','msg','config-set',RECORDER_CONFIG,inline(recorder))
         return True
     return False
 
