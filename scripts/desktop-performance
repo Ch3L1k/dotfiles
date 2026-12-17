@@ -287,7 +287,8 @@ def run_notifications():
     outputs = json.loads(command('hyprctl', '-j', 'monitors').stdout)
     main = next((m for m in outputs if not m['name'].startswith('eDP')
                  and 'MP252' in m['description']), None)
-    main = main or next((m for m in outputs if not m['name'].startswith('eDP')), None)
+    outputs = [m for m in outputs if not m['name'].startswith(('SWITCH-STREAM', 'HEADLESS-', 'FALLBACK'))]
+    main = main or next((m for m in outputs if not m['name'].startswith(('eDP', 'LVDS'))), None)
     if outputs:
         connector = (main or outputs[0])['name']
         settings['notification-window-preferred-output'] = connector

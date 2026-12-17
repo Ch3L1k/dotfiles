@@ -12,6 +12,7 @@ def cmd(*a):
 def monitors():return json.loads(cmd('hyprctl','-j','monitors'))
 def identity(m):return (m.get('description'),m.get('serial'))
 def choose(ms):
+ ms=[m for m in ms if not m['name'].startswith(('SWITCH-STREAM','HEADLESS-','FALLBACK'))]
  if not ms:raise RuntimeError('Нет включённых мониторов')
  return max(ms,key=lambda m:('MSI MP252' in m.get('description',''),not m['name'].startswith(('eDP-','LVDS-')),m.get('focused',False)))
 def lua(v):
