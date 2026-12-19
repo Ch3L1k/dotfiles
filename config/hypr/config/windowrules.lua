@@ -198,3 +198,22 @@ hl.window_rule({ match = { class = "^(org\\.gnome\\.Nautilus)$" }, opacity = "1.
 require("config.fl-studio-window")
 
 require("config.switch-frame-tap")
+
+-- The XWayland chat panel has a fixed 1138x1080 transparent surface and two small input areas.
+-- Leave normal windows, settings, and other floating dialogs alone.
+do
+    local function hide_voice_panel()
+        for _, w in ipairs(hl.get_windows()) do
+            if w.class == "Chatgpt" and w.title == "ChatGPT" and w.xwayland and w.floating
+                and w.size.x == 1138 and w.size.y == 1080
+                and w.workspace and w.workspace.name ~= "special:chatgpt-voice" then
+                hl.dispatch(hl.dsp.window.move({
+                    window = "address:" .. w.address, workspace = "special:chatgpt-voice", follow = false,
+                }))
+            end
+        end
+    end
+    hl.on("window.open", hide_voice_panel)
+    hl.on("window.active", hide_voice_panel)
+    hl.on("config.reloaded", hide_voice_panel)
+end
