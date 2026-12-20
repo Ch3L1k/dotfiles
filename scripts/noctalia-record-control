@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
 """Native Noctalia recording form bridge. All processes use argv, never shell input."""
-import json,os,shutil,subprocess,sys,tempfile,time,tomllib
+import json,os,re,shutil,subprocess,sys,tempfile,time,tomllib
 from pathlib import Path
 HOME=Path.home()
 PREF=HOME/'.config/noctalia-record-controls.json'
 STATE=HOME/'.local/state/noctalia-record-controls/state.json'
 UNIT='noctalia-record-start.service'
+CAPTURE_UNIT='noctalia-record-capture.service'
+LOG=HOME/'.local/state/noctalia/screen_recorder/gpu-screen-recorder.log'
 PLUGIN='noctalia/screen_recorder:service'
 RECORDER_CONFIG='plugin_settings."noctalia/screen_recorder"'
 FOLDER=HOME/'Videos/Recordings'
@@ -39,9 +41,70 @@ def validated(data):
     result=DEFAULT.copy()
     for key,allowed in ALLOWED.items():
         value=data.get(key,result[key])
+        if key=='source' and isinstance(value,str) and re.fullmatch(r'monitor:[A-Za-z0-9][A-Za-z0-9_.-]{0,63}',value):
+            result[key]=value
+            continue
         if type(value)!=type(result[key]) or value not in allowed:raise ValueError('Invalid setting '+key)
         result[key]=value
     return result
+
+def monitors():
+    """List active physical outputs through Hyprland without changing focus."""
+    try:
+        outputs=json.loads(call('hyprctl','-j','monitors').stdout)
+    except (OSError,RuntimeError,ValueError,subprocess.TimeoutExpired):
+        return []
+    result=[]
+    for output in outputs:
+        name=output.get('name','')
+        if output.get('disabled') or not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9_.-]{0,63}',name):
+            continue
+        if output.get('hardwareDetails',{}).get('backend')!='drm':
+            continue
+        model=output.get('model') or name
+        if name.startswith(('eDP-','LVDS-')):
+            label=f'Экран ноутбука · {name}'
+        elif 'MSI MP252' in model:
+            label=f'Основной · {model}'
+        else:
+            label=f'{model} · {name}' if model!=name else name
+        result.append({'source':'monitor:'+name,'label':label})
+    return result
+
+def monitor_target(prefs):
+    source=prefs['source']
+    if not source.startswith('monitor:'):
+        return None
+    if source not in {m['source'] for m in monitors()}:
+        raise RuntimeError('Выбранный монитор отключён. Выбери другой экран.')
+    name=source.split(':',1)[1]
+    available=call('gpu-screen-recorder','--list-monitors').stdout.splitlines()
+    if name not in {row.split('|',1)[0].strip() for row in available}:
+        raise RuntimeError('Выбранный монитор недоступен для записи.')
+    return name
+
+def capture_args(prefs,target,output):
+    """Use the same capture and encoding options as the standard recorder."""
+    args=['gpu-screen-recorder','-w',target,'-c','mp4','-fm','cfr','-f',str(prefs['fps']),
+          '-k','h264','-encoder','gpu','-bm','qp','-ffmpeg-video-opts',f"qp={prefs['quality']}",
+          '-cursor','yes' if prefs['cursor'] else 'no','-cr','limited']
+    if prefs['audio']!='none':
+        source='default_output|default_input' if prefs['audio']=='both' else prefs['audio']
+        args.extend(['-ac','aac','-ab','192','-a',source])
+    if prefs['resolution']!='original':
+        args.extend(['-s',prefs['resolution']])
+    return args+['-v','no','-o',str(output)]
+
+def start_monitor(prefs,target):
+    LOG.parent.mkdir(parents=True,exist_ok=True)
+    output=FOLDER/time.strftime('recording_%Y%m%d_%H%M%S.mp4')
+    if output.exists():
+        raise RuntimeError('Файл записи с таким именем уже существует, попробуй ещё раз.')
+    LOG.write_text(f'=== gpu-screen-recorder recording {time.strftime("%Y-%m-%d %H:%M:%S")} ===\n')
+    call('systemd-run','--user','--collect','--quiet','--service-type=exec',
+         '--unit='+CAPTURE_UNIT,'--property=KillSignal=SIGINT','--property=KillMode=mixed','--property=TimeoutStopSec=15s',
+         '--property=StandardOutput=append:'+str(LOG),'--property=StandardError=append:'+str(LOG),
+         '--',*capture_args(prefs,target,output))
 
 def processes():
     pids=[]
@@ -62,7 +125,7 @@ def inline(value):
 def configure(prefs):
     before=tomllib.loads(call('noctalia','msg','config-get',RECORDER_CONFIG).stdout)
     recorder=before.copy()
-    recorder.update({'video_source':prefs['source'],'frame_rate':prefs['fps'],'frame_rate_mode':'cfr',
+    recorder.update({'video_source':'focused' if prefs['source'].startswith('monitor:') else prefs['source'],'frame_rate':prefs['fps'],'frame_rate_mode':'cfr',
         'video_codec':'h264','video_encoder':'gpu','video_bitrate_mode':'qp','video_qp':prefs['quality'],
         'resolution':prefs['resolution'],'audio_source':prefs['audio'],'audio_codec':'aac','audio_bitrate':192,
         'directory':str(FOLDER),'filename_pattern':'recording_%Y%m%d_%H%M%S','show_cursor':prefs['cursor'],
@@ -75,17 +138,25 @@ def configure(prefs):
 
 def start(prefs):
     if processes():raise RuntimeError('Запись уже идёт')
+    monitor_target(prefs)
     atomic(PREF,prefs)
     atomic(STATE,{'started':time.time(),'phase':'pending'})
     changed=configure(prefs)
     # Let the official service finish reloading before a zero-delay capture.
     time.sleep(max(prefs['delay'],.60 if changed else .35))
     # The form has already closed; it cannot appear in the recording.
-    call('noctalia','msg','plugin',PLUGIN,'all','start',prefs['source'])
+    target=monitor_target(prefs)
+    if target is not None:
+        if processes():raise RuntimeError('Запись уже идёт')
+        start_monitor(prefs,target)
+    else:
+        call('noctalia','msg','plugin',PLUGIN,'all','start',prefs['source'])
     atomic(STATE,{'started':time.time(),'phase':'started'})
 
 def stop():
     call('systemctl','--user','stop',UNIT,check=False)
+    if call('systemctl','--user','is-active','--quiet',CAPTURE_UNIT,check=False).returncode==0:
+        call('systemctl','--user','stop',CAPTURE_UNIT)
     call('noctalia','msg','plugin',PLUGIN,'all','stop')
     call('noctalia','msg','plugin',PLUGIN,'all','replay-stop')
     atomic(STATE,{'started':0,'phase':'stopped'})
@@ -96,12 +167,12 @@ def get():
     state=load(STATE,{})
     files=sorted(FOLDER.glob('*.mp4'),key=lambda f:f.stat().st_mtime,reverse=True) if FOLDER.exists() else []
     error=state.get('error','') if state.get('phase')=='failed' else ''
-    log=HOME/'.local/state/noctalia/screen_recorder/gpu-screen-recorder.log'
+    log=LOG
     if not pids and not pending and state.get('phase')=='started' and time.time()-state.get('started',0)>6:
         if log.exists() and log.stat().st_mtime>=state.get('started',0)-1:
             tail=log.read_text(errors='replace')[-3000:]
             if any(word in tail.lower() for word in ('error','failed','fatal')):error='Не удалось начать запись. Подробности доступны в журнале.'
-    return {'prefs':validated(load(PREF,DEFAULT)),'recording':bool(pids),'pending':pending,
+    return {'prefs':validated(load(PREF,DEFAULT)),'recording':bool(pids),'pending':pending,'monitors':monitors(),
         'available':shutil.which('gpu-screen-recorder') is not None,'folder':str(FOLDER),
         'last':str(files[0]) if files else '', 'error':error}
 

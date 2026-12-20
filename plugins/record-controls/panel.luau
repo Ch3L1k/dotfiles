@@ -1,7 +1,6 @@
 --!nonstrict
--- Local UI; recording itself belongs to the official Noctalia service.
+-- Local UI for Noctalia recording and explicit physical monitor capture.
 local helper=noctalia.expandPath("~/.local/bin/noctalia-record-control")
-local sources={"portal","region","focused"}
 local qualities={28,21,16}
 local rates={30,60,120}
 local sizes={"original","1920x1080","1280x720"}
@@ -9,6 +8,21 @@ local audio={"none","default_output","default_input","both"}
 local delays={0,3,5}
 local prefs={source="portal",quality=21,fps=60,resolution="original",audio="default_output",delay=3,cursor=true}
 local info={recording=false,pending=false,available=true,folder=noctalia.expandPath("~/Videos/Recordings")}
+local function sourceOptions()
+  local values={"portal","region","focused"}
+  local options={"Экран или окно…","Область экрана…","Текущий монитор"}
+  for _,monitor in ipairs(info.monitors or {}) do
+    table.insert(values,monitor.source)
+    table.insert(options,monitor.label)
+  end
+  local ready=true
+  if prefs.source:sub(1,8)=="monitor:" and not table.find(values,prefs.source) then
+    table.insert(values,prefs.source)
+    table.insert(options,"Отключён · "..prefs.source:sub(9))
+    ready=false
+  end
+  return options,values,ready
+end
 local busy=false
 local checking=false
 local shown=false
@@ -33,6 +47,7 @@ local function field(label,options,values,key)
   })
 end
 function render()
+  local sourceLabels,sources,sourceReady=sourceOptions()
   local status=info.recording and "Идёт запись" or (info.pending and "Подготовка записи…" or "Готово к записи")
   panel.render(ui.column({padding=24,gap=14,flexGrow=1},{
     ui.row({gap=12,align="center"},{
@@ -46,7 +61,7 @@ function render()
       ui.label({text=status,fontSize=14,color=info.recording and "on_error_container" or "on_surface"}),
     }),
     ui.scroll({flexGrow=1,gap=12},{
-      field("Что записывать",{"Экран или окно…","Область экрана…","Текущий монитор"},sources,"source"),
+      field("Что записывать",sourceLabels,sources,"source"),
       field("Качество",{"Хорошее · меньше файл","Высокое","Максимальное"},qualities,"quality"),
       field("Частота кадров",{"30 FPS","60 FPS","120 FPS"},rates,"fps"),
       field("Размер кадра",{"Как на экране","1920 × 1080","1280 × 720"},sizes,"resolution"),
@@ -65,7 +80,7 @@ function render()
     ui.row({gap=10},{
       ui.button({text=active() and "Остановить и сохранить" or (busy and "Подготовка…" or "Начать запись"),
         glyph=active() and "player-stop-filled" or "player-record",variant=active() and "destructive" or "primary",
-        flexGrow=1,enabled=prefsLoaded and not busy and info.available,onClick="record"}),
+        flexGrow=1,enabled=prefsLoaded and not busy and info.available and (active() or sourceReady),onClick="record"}),
     }),
   }))
 end
@@ -88,6 +103,8 @@ local function refresh()
 end
 function record()
   if busy or not prefsLoaded then return end
+  local _,_,sourceReady=sourceOptions()
+  if not active() and not sourceReady then return end
   busy=true;errorText="";render()
   if active() then
     noctalia.runAsync({helper,"stop"},function(result)
