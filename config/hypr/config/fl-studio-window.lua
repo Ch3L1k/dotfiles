@@ -7,11 +7,14 @@ hl.window_rule({
 })
 
 
--- FL reports its current size as both min and max under Wine.
--- Let Hyprland resize the main window normally in either layout mode.
+-- Tile only the main editor. Ignore fullscreen and maximize requests from
+-- Wine, leaving Hyprland shortcuts and separate plugin dialogs available.
 hl.window_rule({
     name = "fl-studio-resizable",
     match = { class = "^steam_app_flstudio$", title = "^(.* - )?FL Studio 2025$" },
+    tile = true,
+    fullscreen_state = "0 0",
+    suppress_event = "fullscreen maximize",
     min_size = { "320", "240" },
     no_max_size = true,
     persistent_size = false,

@@ -199,21 +199,49 @@ require("config.fl-studio-window")
 
 require("config.switch-frame-tap")
 
--- The XWayland chat panel has a fixed 1138x1080 transparent surface and two small input areas.
--- Leave normal windows, settings, and other floating dialogs alone.
+-- ChatGPT Mini is a non-modal, fixed-size XWayland surface. Route it before
+-- tiling or focusing. Only the initial float state counts for this rule.
 do
-    local function hide_voice_panel()
-        for _, w in ipairs(hl.get_windows()) do
-            if w.class == "Chatgpt" and w.title == "ChatGPT" and w.xwayland and w.floating
-                and w.size.x == 1138 and w.size.y == 1080
-                and w.workspace and w.workspace.name ~= "special:chatgpt-voice" then
-                hl.dispatch(hl.dsp.window.move({
-                    window = "address:" .. w.address, workspace = "special:chatgpt-voice", follow = false,
-                }))
-            end
+    local hidden = "special:chatgpt-voice"
+    hl.window_rule({
+        match = {
+            initial_class = "^Chatgpt$", initial_title = "^ChatGPT$",
+            xwayland = true, float = true, modal = false,
+        },
+        workspace = hidden .. " silent",
+        no_initial_focus = true,
+        pin = false,
+        suppress_event = "activate activatefocus fullscreen maximize",
+    })
+    hl.window_rule({
+        match = { class = "^Chatgpt$", workspace = hidden, xwayland = true },
+        no_focus = true, no_anim = true, no_follow_mouse = true,
+    })
+
+    -- Electron can map Mini before setting its title. Exclude normal tiled
+    -- windows even if the user floats them later, and leave modal dialogs alone.
+    local late = {}
+    hl.window_rule({
+        match = {
+            initial_class = "^Chatgpt$", initial_title = "^$",
+            xwayland = true, float = true, modal = false,
+        },
+        tag = "+chatgpt-untitled",
+    })
+    hl.on("window.open", function(w)
+        if not w or w.class ~= "Chatgpt" or not w.xwayland or not w.floating or w.initial_title ~= "" then return end
+        for _, tag in ipairs(w.tags) do
+            if tag:match("^chatgpt%-untitled") then late[w.address] = true end
         end
-    end
-    hl.on("window.open", hide_voice_panel)
-    hl.on("window.active", hide_voice_panel)
-    hl.on("config.reloaded", hide_voice_panel)
+    end)
+    hl.on("window.close", function(w)
+        if w then late[w.address] = nil end
+    end)
+    hl.on("window.title", function(w)
+        if not w or not late[w.address] or w.title == "" then return end
+        late[w.address] = nil
+        if w.class == "Chatgpt" and w.title == "ChatGPT" and w.floating and w.workspace and w.workspace.name ~= hidden then
+            hl.dispatch(hl.dsp.window.move({ window = w, workspace = hidden, follow = false }))
+        end
+    end)
 end
