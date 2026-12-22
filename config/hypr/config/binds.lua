@@ -30,7 +30,7 @@ shell("SUPER + " .. mainMod .. " + F8", "plugin amirfarzamnia/autoclicker:servic
 app("XF86Calculator", CALCULATOR, "Калькулятор")
 local special_app = os.getenv("HOME") .. "/.local/bin/toggle-special-app "
 bind("CONTROL + SHIFT + Escape", hl.dsp.exec_cmd(special_app .. "btop"), "Показать / скрыть btop поверх окон")
-bind(mainMod .. " + M", hl.dsp.exec_cmd(special_app .. "music"), "Показать / скрыть YouTube Music поверх окон")
+bind(mainMod .. " + M", hl.dsp.exec_cmd(special_app .. "music"), "Показать / скрыть Resonance поверх окон")
 
 local language = os.getenv("HOME") .. "/.local/bin/switch-desktop-language "
 bind("SUPER + Space", hl.dsp.exec_cmd(language .. "toggle"), "Раскладка: русский / английский")

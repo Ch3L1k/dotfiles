@@ -16,8 +16,9 @@ APPS = {
                     "--class", "special-btop", "--title", "btop", "-e", "btop"],
     },
     "music": {
-        "classes": {"com.github.th-ch.youtube-music", "pear-desktop"},
-        "command": ["pear-desktop"],
+        "classes": {"electron", "resonance"},
+        "initial_title": "Resonance · Музыка",
+        "command": ["io.resonance.Player.desktop"],
     },
 }
 
@@ -53,7 +54,9 @@ def main():
             return
 
         def windows():
-            return [w for w in query("clients") if w.get("class", "").lower() in app["classes"]]
+            return [w for w in query("clients")
+                    if w.get("class", "").lower() in app["classes"]
+                    and ("initial_title" not in app or w.get("initialTitle") == app["initial_title"])]
 
         existing = windows()
         for window in existing:

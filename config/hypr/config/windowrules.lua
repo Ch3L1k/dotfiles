@@ -130,7 +130,11 @@ hl.window_rule({
 
 -- These apps live outside the ten numbered workspaces.
 hl.window_rule({ match = { class = "^(special-btop)$" }, workspace = "special:btop silent", float = false, opacity = "1.0 override" })
-hl.window_rule({ match = { class = "^(com\\.github\\.th-ch\\.youtube-music|pear-desktop)$" }, workspace = "special:music silent", float = false })
+hl.window_rule({
+    match = { initial_class = "(?i)^(electron|resonance)$", initial_title = "^Resonance · Музыка$" },
+    workspace = "special:music silent",
+    float = false,
+})
 
 local terminals = "^(kitty|ghostty|[Kk]onsole|Alacritty|gnome-terminal|xfce[0-9]?-terminal)$"
 
