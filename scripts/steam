@@ -1,3 +1,8 @@
 #!/bin/sh
 @HOME@/.local/bin/set-xwayland-primary
+# Steam Linux issue 13513: avoid slow CEF GPU readback for Shift+Tab.
+# Forward requests to an existing client with their original arguments.
+if ! { read -r steam_client_pid < "$HOME/.steam/steam.pid" && [ -n "$steam_client_pid" ] && kill -0 "$steam_client_pid"; } 2>/dev/null; then
+    set -- -cef-disable-gpu "$@"
+fi
 exec /usr/bin/steam "$@"
