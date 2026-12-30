@@ -7,7 +7,9 @@ import subprocess
 def main():
     monitors = json.loads(subprocess.check_output(
         ["hyprctl", "monitors", "-j"], text=True, timeout=3))
-    active = [m for m in monitors if not m.get("disabled") and m.get("dpmsStatus", True)]
+    # The 30 Hz sharing target must not be the primary XWayland display.
+    active = [m for m in monitors if m["name"] != "SWITCH-STREAM"
+              and not m.get("disabled") and m.get("dpmsStatus", True)]
     if not active:
         return
     target = max(active, key=lambda m: (
